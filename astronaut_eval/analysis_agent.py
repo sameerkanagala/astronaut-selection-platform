@@ -1,7 +1,7 @@
 """
 Analysis Agent
 ==============
-Uses Claude to extract structured evidence from a raw scholarship application.
+Uses Claude to extract structured evidence from a raw astronaut candidate application.
 
 Responsibilities:
   - Parse the application text
@@ -15,8 +15,8 @@ from anthropic import Anthropic
 from .models import Application, Evidence
 
 # System prompt that defines the Analysis Agent's persona and task
-ANALYSIS_SYSTEM_PROMPT = """You are the Analysis Agent in a scholarship evaluation platform.
-Your role is to read a scholarship application and extract structured, objective evidence.
+ANALYSIS_SYSTEM_PROMPT = """You are the Analysis Agent in an astronaut selection platform.
+Your role is to read an astronaut candidate application and extract structured, objective evidence.
 
 You MUST respond with a single valid JSON object — no prose, no markdown fences.
 Schema:
@@ -41,7 +41,7 @@ Rules:
 
 class AnalysisAgent:
     """
-    Extracts structured evidence from a scholarship application using Claude.
+    Extracts structured evidence from an astronaut candidate application using Claude.
     Maintains a short conversation to allow follow-up clarification if needed.
     """
 

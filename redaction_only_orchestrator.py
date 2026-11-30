@@ -8,11 +8,11 @@ usage or cost, and without calling any third-party PII detection service.
 Pipeline: StubPIIRedactor -> StubAnalysisAgent -> StubScoringAgent ->
 SignalEvaluator -> routing -> simulated HumanReviewLayer.
 """
-from scholarship_eval.models import Application, Decision, ReviewType, AuditStep
-from scholarship_eval.stub_agents import StubAnalysisAgent, StubScoringAgent
-from scholarship_eval.human_review import HumanReviewLayer
-from scholarship_eval.signal_evaluator import SignalEvaluator
-from scholarship_eval.policy import ProgramPolicy, PRESETS
+from astronaut_eval.models import Application, Decision, ReviewType, AuditStep
+from astronaut_eval.stub_agents import StubAnalysisAgent, StubScoringAgent
+from astronaut_eval.human_review import HumanReviewLayer
+from astronaut_eval.signal_evaluator import SignalEvaluator
+from astronaut_eval.policy import ProgramPolicy, PRESETS
 
 
 class RedactionOnlyOrchestrator:

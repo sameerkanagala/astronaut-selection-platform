@@ -40,7 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from scholarship_eval.models import Application
+from astronaut_eval.models import Application
 
 # Free-text fields scanned for embedded PII.
 _TEXT_FIELDS = ["personal_statement", "psychological_profile"]

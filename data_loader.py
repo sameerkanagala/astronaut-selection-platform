@@ -22,7 +22,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from scholarship_eval.models import Application
+from astronaut_eval.models import Application
 
 log = logging.getLogger(__name__)
 

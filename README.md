@@ -95,7 +95,7 @@ demo pipeline (heuristic scoring + a local, simulated redaction pass).
 │   └── about.html                  # Narrative project overview
 ├── applications/
 │   └── app_001.json … app_010.json # The 10 candidate applications
-└── scholarship_eval/
+└── astronaut_eval/
     ├── models.py                   # Data models (Application, Decision, ...)
     ├── mock_data.py                # Legacy — superseded by applications/*.json
     ├── policy.py                   # ProgramPolicy + presets

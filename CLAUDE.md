@@ -20,7 +20,7 @@ python app.py
 gunicorn app:app --bind 0.0.0.0:5000 --workers 1 --threads 4 --timeout 300
 ```
 
-There are no automated tests. Manual testing is done through the browser UI or by importing `scholarship_eval` modules directly.
+There are no automated tests. Manual testing is done through the browser UI or by importing `astronaut_eval` modules directly.
 
 ## Storage
 
@@ -145,13 +145,13 @@ API key is ever accepted from a visitor:
   compatibility with older saved result files), `RedactionFinding`.
 - `redaction_only_orchestrator.py` — `RedactionOnlyOrchestrator` (stub
   redaction + stub scoring, used by Redaction Only mode).
-- `scholarship_eval/orchestrator.py` — `Orchestrator` (a real-Claude-calling
+- `astronaut_eval/orchestrator.py` — `Orchestrator` (a real-Claude-calling
   orchestrator originally used by the now-removed Live Claude mode). No
   longer imported anywhere in `app.py`; kept only as reference code. Safe
   to delete along with `analysis_agent.py`/`scoring_agent.py` (the
   Claude-calling agents it used) if you want the repo fully lean.
 - `applications/app_001.json` … `app_010.json` — the 10 candidate
-  applications (formerly `scholarship_eval/mock_data.py`, now superseded
+  applications (formerly `astronaut_eval/mock_data.py`, now superseded
   by these JSON files + `data_loader.py`; `mock_data.py` is left in place
   but unused).
 
@@ -193,7 +193,7 @@ proxies.
   reference.
 
 The `webapp/` folder is a legacy copy of the codebase from an earlier
-iteration; the live code is the root-level `app.py` and `scholarship_eval/`.
+iteration; the live code is the root-level `app.py` and `astronaut_eval/`.
 
 ## Key data flow types
 

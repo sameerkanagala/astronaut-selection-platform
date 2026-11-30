@@ -9,7 +9,7 @@ from .models import (
     DecisionOutcome, ConfidenceLevel,
 )
 
-SCORING_SYSTEM_PROMPT = """You are the Scoring Agent in a scholarship evaluation platform.
+SCORING_SYSTEM_PROMPT = """You are the Scoring Agent in an astronaut selection platform.
 You receive structured evidence about an applicant and apply a rubric to produce scores and a recommendation.
 
 RUBRIC (each dimension 0–25 points, total 0–100):

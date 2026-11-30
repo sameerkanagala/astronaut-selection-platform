@@ -36,8 +36,8 @@ from collections import deque
 from flask import Flask, render_template, request, jsonify, send_from_directory
 
 import data_loader
-from scholarship_eval.models   import DecisionOutcome, ReviewType
-from scholarship_eval.policy   import PRESETS, policy_from_dict, policy_to_dict
+from astronaut_eval.models   import DecisionOutcome, ReviewType
+from astronaut_eval.policy   import PRESETS, policy_from_dict, policy_to_dict
 
 app = Flask(__name__)
 
@@ -198,7 +198,7 @@ def _run_job(job_id: str, mode: str, selected: list, policy):
             orchestrator.scoring_agent.low_threshold = policy.confidence_low
             orchestrator.scoring_agent.quant_weight = getattr(policy, "quant_weight", 0.50)
         else:
-            from scholarship_eval.stub_agents import StubOrchestrator
+            from astronaut_eval.stub_agents import StubOrchestrator
             orchestrator = StubOrchestrator(verbose=False, policy=policy)
 
         _push(job_id, "start", total=len(selected))
@@ -216,7 +216,7 @@ def _run_job(job_id: str, mode: str, selected: list, policy):
 
             _push(job_id, "result", index=i + 1, total=len(selected), decision=d)
 
-        from scholarship_eval.calibration import CalibrationSystem
+        from astronaut_eval.calibration import CalibrationSystem
         report = CalibrationSystem().analyse(decisions)
         calib_dict = calibration_to_dict(report)
         _push(job_id, "calibration", report=calib_dict)
