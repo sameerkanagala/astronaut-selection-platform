@@ -53,6 +53,16 @@ class Pipeline(unittest.TestCase):
         orch = StubOrchestrator(verbose=False, policy=p)
         return [orch.evaluate(a) for a in data_loader.load_applications()]
 
+    def test_presets_show_all_four_review_tiers(self):
+        tiers = set()
+        for key in ("initial_screening", "mission_assignment", "deep_space"):
+            self.assertLess(PRESETS[key].escalation_threshold,
+                            PRESETS[key].senior_escalation_threshold)
+            orch = StubOrchestrator(verbose=False, policy=copy.deepcopy(PRESETS[key]))
+            tiers |= {orch.evaluate(a).review_type.value for a in data_loader.load_applications()}
+        self.assertEqual(tiers, {"Auto Decision", "Parallel Review", "Escalation",
+                                 "Senior Adjudication"})
+
     def test_presets_get_stricter(self):
         bars = [(PRESETS[k].approve_threshold, PRESETS[k].waitlist_threshold)
                 for k in ("initial_screening", "mission_assignment", "deep_space")]

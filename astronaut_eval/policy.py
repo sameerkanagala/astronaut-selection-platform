@@ -133,14 +133,14 @@ PRESETS: dict[str, ProgramPolicy] = {
             "Crewed deep-space or long-duration mission (18+ months, no abort option). "
             "Maximum scrutiny, mandatory human oversight, full audit trails. "
             "AI is advisory only. Strictest approval bar, high disagreement simulation, "
-            "senior adjudication for all borderline cases."
+            "senior adjudication for the highest-risk cases."
         ),
         approve_threshold=74.0, waitlist_threshold=56.0,
         confidence_high=0.90, confidence_low=0.65,
         cutoff_zone_pts=10.0, award_sensitivity="high",
         disagreement_tolerance=0.25, evidence_mismatch_threshold=0.25,
         rubric_variance_threshold=0.20, auto_max_sensitivity=0.10,
-        escalation_threshold=0.42, senior_escalation_threshold=0.62,
+        escalation_threshold=0.35, senior_escalation_threshold=0.42,
         require_human_near_cutoff=True, min_reviewers_escalated=2,
         senior_adjudication_enabled=True, fairness_monitoring=True,
         reviewer_strictness=0.70, disagreement_sim_rate=0.60, reviewer_noise_sigma=3.5,
