@@ -159,6 +159,9 @@ class ScoringResult:
     confidence_level: ConfidenceLevel
     reasoning: str
     raw_scoring: str                # Full LLM response for audit
+    # Rubric total after the policy's quantitative/qualitative weighting. This is
+    # the number the cutoffs are applied to; None if no weighting was used.
+    weighted_total: Optional[float] = None
 
 
 # ─────────────────────────────────────────────

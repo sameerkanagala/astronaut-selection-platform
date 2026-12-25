@@ -1,5 +1,7 @@
 # Astronaut Candidate Selection Platform
 
+Built by Sameer Kanagala. Commits by Dan Harrison and margocoder are also mine.
+
 Agentic AI candidate evaluation pipeline — Analysis → Scoring → Signal
 Evaluation → Policy-driven Routing → simulated Human Review — with a
 **local PII redaction pass** running before any of it. Astronauts have
@@ -62,6 +64,22 @@ or `/about` for the project overview.
 
 There's no run-mode toggle in the UI — every visitor runs the same fixed
 demo pipeline (heuristic scoring + a local, simulated redaction pass).
+
+## Policy versioning
+
+Every run saves the full policy it used, plus a version ID computed from its
+settings (`policy.version` in the result file, and in each candidate's audit
+trail). Identical settings always give the same ID, and any change gives a new
+one, so an old decision can be traced to the exact rules behind it.
+
+Not covered: who changed a policy, when, or why, and approval before a change
+takes effect.
+
+## Tests
+
+```bash
+python -m unittest discover tests
+```
 
 ## Deploy on Railway
 

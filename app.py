@@ -37,7 +37,8 @@ from flask import Flask, render_template, request, jsonify, send_from_directory
 
 import data_loader
 from astronaut_eval.models   import DecisionOutcome, ReviewType
-from astronaut_eval.policy   import PRESETS, policy_from_dict, policy_to_dict
+from astronaut_eval.policy   import (PRESETS, policy_from_dict, policy_to_dict,
+                                     policy_version, validate_policy)
 
 app = Flask(__name__)
 
@@ -90,6 +91,8 @@ def decision_to_dict(decision) -> dict:
         "name":              decision.applicant_name,
         "review_type":       decision.review_type.value,
         "total_score":       round(sc.rubric_scores.total, 1),
+        # The score the cutoffs were applied to (total_score is unweighted).
+        "weighted_score":    sc.weighted_total,
         "rubric": {
             "academic":      round(sc.rubric_scores.academic_achievement, 1),
             "financial":     round(sc.rubric_scores.financial_need, 1),
@@ -145,7 +148,9 @@ def decision_to_dict(decision) -> dict:
             "blocked_fields": rr.blocked_fields(),
             "guardrail_intervened": rr.guardrail_intervened,
             "findings": [
-                {"field": f.field, "type": f.type, "action": f.action, "match": f.match}
+                # The matched value itself is deliberately left out: this dict is
+                # saved, and a redaction log must not hold what it redacted.
+                {"field": f.field, "type": f.type, "action": f.action}
                 for f in rr.findings
             ],
             "redacted_fields": {
@@ -180,28 +185,25 @@ def calibration_to_dict(report) -> dict:
 
 # ── Background worker ─────────────────────────────────────────────────────────
 
-def _build_redaction_only_orchestrator():
+def _build_redaction_only_orchestrator(policy):
     """Constructed lazily, only when a job actually runs."""
     from pii_redaction import StubPIIRedactor
     from redaction_only_orchestrator import RedactionOnlyOrchestrator
 
-    return RedactionOnlyOrchestrator(redactor=StubPIIRedactor(), verbose=False)
+    return RedactionOnlyOrchestrator(redactor=StubPIIRedactor(), policy=policy, verbose=False)
 
 
 def _run_job(job_id: str, mode: str, selected: list, policy):
     decision_dicts = []
     try:
         if mode == "redaction_only":
-            orchestrator = _build_redaction_only_orchestrator()
-            orchestrator.policy = policy
-            orchestrator.scoring_agent.high_threshold = policy.confidence_high
-            orchestrator.scoring_agent.low_threshold = policy.confidence_low
-            orchestrator.scoring_agent.quant_weight = getattr(policy, "quant_weight", 0.50)
+            orchestrator = _build_redaction_only_orchestrator(policy)
         else:
             from astronaut_eval.stub_agents import StubOrchestrator
             orchestrator = StubOrchestrator(verbose=False, policy=policy)
 
-        _push(job_id, "start", total=len(selected))
+        policy_record = {"version": policy_version(policy), "settings": policy_to_dict(policy)}
+        _push(job_id, "start", total=len(selected), policy=policy_record)
 
         decisions = []
         for i, application in enumerate(selected):
@@ -222,7 +224,7 @@ def _run_job(job_id: str, mode: str, selected: list, policy):
         _push(job_id, "calibration", report=calib_dict)
 
         # ── Persist results (real S3 in production, local results/ in dev) ──
-        filename = data_loader.save_results(job_id, decision_dicts, calib_dict)
+        filename = data_loader.save_results(job_id, decision_dicts, calib_dict, policy_record)
         _push(job_id, "saved", filename=filename)
 
         _push(job_id, "done")
@@ -300,8 +302,15 @@ def evaluate():
             if hasattr(policy, k) and k not in ("program_name", "program_type", "description"):
                 try: setattr(policy, k, type(getattr(policy, k))(v))
                 except Exception: pass
+        if policy_data.get("customized") is True:
+            policy.program_name += " (customized)"
     else:
         policy = policy_from_dict(policy_data)
+
+    try:
+        validate_policy(policy)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
     selected = data_loader.load_applications(app_ids)
 

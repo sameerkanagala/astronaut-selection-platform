@@ -22,10 +22,6 @@ from math import sqrt
 from .models import Evidence, ScoringResult, ReviewType, ConfidenceLevel
 from .policy import ProgramPolicy
 
-# Rubric decision boundaries (scores out of 100)
-APPROVE_BOUNDARY  = 70.0
-WAITLIST_BOUNDARY = 50.0
-
 # Award sensitivity → baseline contribution to sensitivity score
 _AWARD_SENSITIVITY_MAP = {"low": 0.10, "medium": 0.20, "high": 0.35}
 
@@ -74,8 +70,8 @@ class SignalEvaluator:
 
         # ── 1. Decision sensitivity ───────────────────────────────────────────
         cutoff_distance = min(
-            abs(total - APPROVE_BOUNDARY),
-            abs(total - WAITLIST_BOUNDARY),
+            abs(total - policy.approve_threshold),
+            abs(total - policy.waitlist_threshold),
         )
         near_cutoff = cutoff_distance <= policy.cutoff_zone_pts
 
@@ -148,13 +144,16 @@ class SignalEvaluator:
         disagreement_score = min(1.0, disagreement_score)
 
         # ── 3. Composite risk ─────────────────────────────────────────────────
-        # Weights: confidence uncertainty 35%, sensitivity 35%, disagreement 30%
+        # Weights come from the policy (defaults: 35% / 35% / 30%)
         confidence_risk = 1.0 - conf
+        w_conf, w_sens, w_dis = (policy.risk_weight_confidence,
+                                 policy.risk_weight_sensitivity,
+                                 policy.risk_weight_disagreement)
         composite_risk  = (
-            confidence_risk    * 0.35 +
-            sensitivity_score  * 0.35 +
-            disagreement_score * 0.30
-        )
+            confidence_risk    * w_conf +
+            sensitivity_score  * w_sens +
+            disagreement_score * w_dis
+        ) / (w_conf + w_sens + w_dis)
         composite_risk = min(1.0, composite_risk)
 
         # ── 4. Routing decision ───────────────────────────────────────────────

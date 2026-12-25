@@ -25,7 +25,7 @@ _REVIEWERS = [
     {"id": "HR-05", "name": "Dr. Fatima Al-Hassan","bias": +3.0, "style": "equity-focused"},
 ]
 
-# Policy type → (approve_threshold, noise_sigma, generous_pool_weight)
+# Fallbacks for when no policy is passed. Policy type → (approve_threshold, noise_sigma, generous_pool_weight)
 # Higher approve_threshold = harder to get approved
 # Higher noise = more variance in reviewer decisions
 _POLICY_PARAMS = {
@@ -75,10 +75,12 @@ class HumanReviewLayer:
         adjustment += self._contextual_adjustment(application, reviewer["style"], program_type)
         adjusted   = max(0.0, min(100.0, scoring.rubric_scores.total + adjustment))
 
-        # Policy-driven thresholds
-        if adjusted >= params["approve"]:
+        # Reviewers apply the same bar as the AI: the policy's, when there is one
+        approve  = policy.approve_threshold  if policy else params["approve"]
+        waitlist = policy.waitlist_threshold if policy else params["waitlist"]
+        if adjusted >= approve:
             outcome = DecisionOutcome.APPROVED
-        elif adjusted >= params["waitlist"]:
+        elif adjusted >= waitlist:
             outcome = DecisionOutcome.WAITLISTED
         else:
             outcome = DecisionOutcome.DECLINED

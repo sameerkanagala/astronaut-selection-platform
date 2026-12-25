@@ -13,6 +13,8 @@ Each policy controls:
   - Escalation thresholds          (composite risk scores for each routing tier)
   - Human oversight requirements   (mandatory review rules)
 """
+import hashlib
+import json
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -31,6 +33,15 @@ class ProgramPolicy:
     program_name: str = "Custom Programme"
     program_type: str = "custom"       # initial_screening | mission_assignment | deep_space | custom
     description:  str = ""
+
+    # ── Decision cutoffs (rubric score, 0-100) ────────────────────────────────
+    approve_threshold:  float = 70.0   # >= this: approve (AI and reviewers)
+    waitlist_threshold: float = 50.0   # >= this: waitlist, below: decline
+
+    # ── Composite risk weights (normalised, so they need not sum to 1) ────────
+    risk_weight_confidence:   float = 0.35
+    risk_weight_sensitivity:  float = 0.35
+    risk_weight_disagreement: float = 0.30
 
     # ── Confidence thresholds ─────────────────────────────────────────────────
     confidence_high: float = 0.78      # >= this: AI has strong signal
@@ -83,6 +94,7 @@ PRESETS: dict[str, ProgramPolicy] = {
             "AI automation encouraged for clear-cut cases. Human review reserved "
             "for ambiguous candidates. Generous threshold — err on side of inclusion."
         ),
+        approve_threshold=65.0, waitlist_threshold=48.0,
         confidence_high=0.78, confidence_low=0.50,
         cutoff_zone_pts=5.0, award_sensitivity="low",
         disagreement_tolerance=0.50, evidence_mismatch_threshold=0.40,
@@ -102,6 +114,7 @@ PRESETS: dict[str, ProgramPolicy] = {
             "and crew safety cost. Stricter thresholds, mandatory human review near "
             "cutoffs, higher reviewer disagreement rate, elevated approval bar."
         ),
+        approve_threshold=70.0, waitlist_threshold=52.0,
         confidence_high=0.85, confidence_low=0.60,
         cutoff_zone_pts=8.0, award_sensitivity="high",
         disagreement_tolerance=0.35, evidence_mismatch_threshold=0.30,
@@ -122,6 +135,7 @@ PRESETS: dict[str, ProgramPolicy] = {
             "AI is advisory only. Strictest approval bar, high disagreement simulation, "
             "senior adjudication for all borderline cases."
         ),
+        approve_threshold=74.0, waitlist_threshold=56.0,
         confidence_high=0.90, confidence_low=0.65,
         cutoff_zone_pts=10.0, award_sensitivity="high",
         disagreement_tolerance=0.25, evidence_mismatch_threshold=0.25,
@@ -130,7 +144,7 @@ PRESETS: dict[str, ProgramPolicy] = {
         require_human_near_cutoff=True, min_reviewers_escalated=2,
         senior_adjudication_enabled=True, fairness_monitoring=True,
         reviewer_strictness=0.70, disagreement_sim_rate=0.60, reviewer_noise_sigma=3.5,
-        quant_weight=0.70,
+        quant_weight=0.72,
     ),
 
     "custom": ProgramPolicy(
@@ -152,6 +166,11 @@ def policy_from_dict(d: dict) -> ProgramPolicy:
         program_name=d.get("program_name", "Custom Programme"),
         program_type=d.get("program_type", "custom"),
         description=d.get("description", ""),
+        approve_threshold=float(d.get("approve_threshold", 70.0)),
+        waitlist_threshold=float(d.get("waitlist_threshold", 50.0)),
+        risk_weight_confidence=float(d.get("risk_weight_confidence", 0.35)),
+        risk_weight_sensitivity=float(d.get("risk_weight_sensitivity", 0.35)),
+        risk_weight_disagreement=float(d.get("risk_weight_disagreement", 0.30)),
         confidence_high=float(d.get("confidence_high", 0.78)),
         confidence_low=float(d.get("confidence_low",  0.50)),
         cutoff_zone_pts=float(d.get("cutoff_zone_pts", 5.0)),
@@ -179,6 +198,11 @@ def policy_to_dict(p: ProgramPolicy) -> dict:
         "program_name":               p.program_name,
         "program_type":               p.program_type,
         "description":                p.description,
+        "approve_threshold":          p.approve_threshold,
+        "waitlist_threshold":         p.waitlist_threshold,
+        "risk_weight_confidence":     p.risk_weight_confidence,
+        "risk_weight_sensitivity":    p.risk_weight_sensitivity,
+        "risk_weight_disagreement":   p.risk_weight_disagreement,
         "confidence_high":            p.confidence_high,
         "confidence_low":             p.confidence_low,
         "cutoff_zone_pts":            p.cutoff_zone_pts,
@@ -197,4 +221,27 @@ def policy_to_dict(p: ProgramPolicy) -> dict:
         "disagreement_sim_rate":       p.disagreement_sim_rate,
         "reviewer_noise_sigma":        p.reviewer_noise_sigma,
         "quant_weight":                p.quant_weight,
+        "audit_all_decisions":         p.audit_all_decisions,
     }
+
+
+def policy_version(p: ProgramPolicy) -> str:
+    """Short fingerprint of every setting that can affect a decision.
+
+    The same settings always give the same version, and any change gives a new
+    one. Labels (name, description) are left out because they change nothing.
+    This identifies a policy; it does not record who changed it or why.
+    """
+    settings = {k: v for k, v in policy_to_dict(p).items()
+                if k not in ("program_name", "description")}
+    canonical = json.dumps(settings, sort_keys=True, separators=(",", ":"))
+    return "pol-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+
+
+def validate_policy(p: ProgramPolicy) -> None:
+    """Raise ValueError if the policy can't be applied sensibly."""
+    if not 0 <= p.waitlist_threshold < p.approve_threshold <= 100:
+        raise ValueError("The waitlist cutoff must be below the approve cutoff (0-100).")
+    weights = (p.risk_weight_confidence, p.risk_weight_sensitivity, p.risk_weight_disagreement)
+    if min(weights) < 0 or not 0 < sum(weights) < float("inf"):
+        raise ValueError("Risk weights can't be negative, and at least one must be above zero.")

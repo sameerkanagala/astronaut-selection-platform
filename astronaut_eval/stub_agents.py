@@ -3,7 +3,7 @@ from .models import (Application, Evidence, RubricScores, ScoringResult,
                      Decision, DecisionOutcome, ConfidenceLevel, ReviewType, AuditStep)
 from .human_review     import HumanReviewLayer
 from .signal_evaluator import SignalEvaluator
-from .policy           import ProgramPolicy, PRESETS
+from .policy           import ProgramPolicy, PRESETS, policy_version
 
 
 class StubAnalysisAgent:
@@ -103,10 +103,13 @@ class StubAnalysisAgent:
 
 
 class StubScoringAgent:
-    def __init__(self, high_threshold=0.78, low_threshold=0.50, quant_weight=0.50):
+    def __init__(self, high_threshold=0.78, low_threshold=0.50, quant_weight=0.50,
+                 approve_threshold=70.0, waitlist_threshold=50.0):
         self.high_threshold = high_threshold
         self.low_threshold  = low_threshold
         self.quant_weight   = quant_weight
+        self.approve_threshold  = approve_threshold
+        self.waitlist_threshold = waitlist_threshold
 
     def score(self, app: Application, evidence: Evidence) -> ScoringResult:
         # ── Dimension 1: Technical Expertise (Quantitative) 0-25 ─────────────────
@@ -148,14 +151,15 @@ class StubScoringAgent:
         total = ((technical + physical) * qw * 2.0 +
                  (mission   + psych)    * qlw * 2.0)
 
-        if   total >= 70: rec = DecisionOutcome.APPROVED
-        elif total >= 50: rec = DecisionOutcome.WAITLISTED
-        else:             rec = DecisionOutcome.DECLINED
+        approve, waitlist = self.approve_threshold, self.waitlist_threshold
+        if   total >= approve:  rec = DecisionOutcome.APPROVED
+        elif total >= waitlist: rec = DecisionOutcome.WAITLISTED
+        else:                   rec = DecisionOutcome.DECLINED
 
-        dist       = min(abs(total - 70), abs(total - 50))
+        dist       = min(abs(total - approve), abs(total - waitlist))
         confidence = min(0.97, 0.50 + dist / 40.0)
-        if 48 <= total <= 72: confidence = min(confidence, 0.72)
-        if 55 <= total <= 65: confidence = min(confidence, 0.55)
+        if waitlist - 2 <= total <= approve + 2: confidence = min(confidence, 0.72)
+        if waitlist + 5 <= total <= approve - 5: confidence = min(confidence, 0.55)
 
         if   confidence >= self.high_threshold: conf_level = ConfidenceLevel.HIGH
         elif confidence >= self.low_threshold:  conf_level = ConfidenceLevel.MEDIUM
@@ -171,9 +175,10 @@ class StubScoringAgent:
                 f"Total {total:.1f}/100. "
                 f"Technical:{technical:.1f}, Physical:{physical:.1f}, "
                 f"Mission:{mission:.1f}, Psychological:{psych:.1f}. "
-                f"{'Clear selection.' if total>=70 else 'Borderline — human review warranted.' if total>=50 else 'Below selection threshold.'}"
+                f"{'Clear selection.' if total >= approve else 'Borderline — human review warranted.' if total >= waitlist else 'Below selection threshold.'}"
             ),
             raw_scoring="[stub mode]",
+            weighted_total=round(total, 1),
         )
 
 
@@ -189,6 +194,8 @@ class StubOrchestrator:
             self.policy.confidence_high,
             self.policy.confidence_low,
             getattr(self.policy, 'quant_weight', 0.50),
+            self.policy.approve_threshold,
+            self.policy.waitlist_threshold,
         )
         self.signal_evaluator = SignalEvaluator()
         self.human_review     = HumanReviewLayer()
@@ -204,7 +211,8 @@ class StubOrchestrator:
 
         scoring = self.scoring_agent.score(application, evidence)
         audit.append(AuditStep(step="2_rubric_scoring", agent="StubScoringAgent",
-                               summary=f"Total {scoring.rubric_scores.total:.1f}/100 | "
+                               summary=f"Weighted score {scoring.weighted_total:.1f}/100 "
+                                       f"(unweighted {scoring.rubric_scores.total:.1f}) | "
                                        f"{scoring.ai_recommendation.value} | conf={scoring.confidence:.2f}",
                                metadata=scoring.rubric_scores.to_dict()))
 
@@ -222,8 +230,10 @@ class StubOrchestrator:
 
         review_type = signals.recommended_route
         audit.append(AuditStep(step="4_routing_decision", agent="StubOrchestrator",
-                               summary=f"Routed to: {review_type.value} — {signals.routing_rationale}",
-                               metadata={"policy": self.policy.program_name}))
+                               summary=f"Routed to: {review_type.value} — {signals.routing_rationale} "
+                                       f"[policy {policy_version(self.policy)}]",
+                               metadata={"policy": self.policy.program_name,
+                                         "policy_version": policy_version(self.policy)}))
 
         human_review  = None
         final_outcome = scoring.ai_recommendation

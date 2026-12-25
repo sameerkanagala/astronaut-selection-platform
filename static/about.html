@@ -244,7 +244,7 @@ footer a { color: #5baee8; text-decoration: none; }
 <section class="hero">
   <div class="hero-badge">IEA Group 7 Selection Platform · Agentic AI Portfolio · Sameer Kanagala</div>
   <h1>AI that knows when to<br><span>call a human</span></h1>
-  <p>A complete agentic evaluation pipeline: multi-agent analysis, policy-driven routing, human-AI collaboration, and calibration — in one system. Every candidate's personal data is redacted locally before it reaches a model.</p>
+  <p>A complete agentic evaluation pipeline: multi-agent analysis, policy-driven routing, human-AI collaboration, and calibration — in one system. Every candidate's personal data is redacted locally before scoring or review.</p>
   <div class="hero-btns">
     <a class="btn-primary" href="https://astronaut.leadng.app/" target="_blank" rel="noopener">Launch Live Demo →</a>
     <a class="btn-secondary" href="#architecture">Explore Architecture ↓</a>
@@ -268,14 +268,14 @@ footer a { color: #5baee8; text-decoration: none; }
       <div class="step-num" style="background:#7a2048"><div class="num">0</div>Redaction</div>
       <div class="step-body">
         <div class="step-name">PII Redaction — local pattern matching</div>
-        <div class="step-desc">Runs once per candidate, before anything else. Names, emails, and phone numbers are detected and masked by local regex matching — no third-party PII-detection service, no AWS or Anthropic call. Every downstream stage — Analysis, Scoring, and Human Review — operates on this de-identified view. The candidate's real name is only reattached to the final decision record for admin display; it is never sent to a model.</div>
+        <div class="step-desc">Runs once per candidate, before anything else. Names, emails, and phone numbers are detected and masked by local regex matching — no third-party PII-detection service, no AWS or Anthropic call. Every downstream stage — Analysis, Scoring, and Human Review — operates on this de-identified view. The candidate's real name is only reattached to the final decision record for admin display.</div>
       </div>
     </div>
     <div class="pipeline-step">
       <div class="step-num" style="background:#1a375e"><div class="num">1</div>Analysis</div>
       <div class="step-body">
         <div class="step-name">Analysis Agent</div>
-        <div class="step-desc">Reads the raw application and extracts structured evidence across four dimensions: Technical Expertise, Physical &amp; Medical Fitness, Mission Experience, and Psychological Readiness. Produces a typed <code>Evidence</code> object with key strengths, key concerns, and an overall narrative. Purely extractive — no scoring yet.</div>
+        <div class="step-desc">Reads the redacted application and extracts structured evidence across four dimensions: Technical Expertise, Physical &amp; Medical Fitness, Mission Experience, and Psychological Readiness. Produces a typed <code>Evidence</code> object with key strengths, key concerns, and an overall narrative. Purely extractive — no scoring yet.</div>
       </div>
     </div>
     <div class="pipeline-step">
@@ -289,7 +289,7 @@ footer a { color: #5baee8; text-decoration: none; }
       <div class="step-num" style="background:#007080"><div class="num">3</div>Signals</div>
       <div class="step-body">
         <div class="step-name">Signal Evaluator</div>
-        <div class="step-desc">Computes a composite risk score from three components: confidence uncertainty (35%), decision sensitivity — how close the total score is to a threshold (35%), and inter-dimension disagreement (30%). This risk score, <em>not</em> the total score, drives the routing decision.</div>
+        <div class="step-desc">Computes a composite risk score from three components: confidence uncertainty (35% by default), decision sensitivity — how close the total score is to a threshold (35%), and inter-dimension disagreement (30%). The policy sets these weights. This risk score, <em>not</em> the total score, drives the routing decision.</div>
       </div>
     </div>
     <div class="pipeline-step">
@@ -359,8 +359,8 @@ footer a { color: #5baee8; text-decoration: none; }
 <!-- POLICY SEPARATION -->
 <section class="section" id="presets">
   <div class="section-label">Policy Separation</div>
-  <h2>Every rule lives in a dataclass.</h2>
-  <p class="section-intro">Approval thresholds, signal weights, review rates — none are hardcoded into the agents. They live in a <code>ProgramPolicy</code> dataclass. Swapping a preset changes the system's behaviour across every dimension simultaneously, without touching implementation code.</p>
+  <h2>Policy lives outside the pipeline.</h2>
+  <p class="section-intro">Decision cutoffs, risk weights, and routing thresholds live in a <code>ProgramPolicy</code> dataclass, not in the agents. Swapping a preset changes the system's behaviour without touching implementation code. Every run saves the exact policy it used, with a version ID that changes whenever a setting does. The AI and the simulated reviewers both apply the policy's cutoffs, shown below for each preset.</p>
 
   <div class="presets-grid">
     <div class="preset-card">
@@ -371,7 +371,7 @@ footer a { color: #5baee8; text-decoration: none; }
       <div class="preset-body">
         <p>Generous approval threshold, balanced signal hierarchy, low auto-decision ceiling. Processes a large applicant pool efficiently, reserving human review for genuine borderline cases.</p>
         <div class="preset-params">
-          <span class="param-chip">Threshold ≥65</span>
+          <span class="param-chip">Approve ≥65</span>
           <span class="param-chip">quant 0.55</span>
           <span class="param-chip">Low friction</span>
         </div>
@@ -385,7 +385,7 @@ footer a { color: #5baee8; text-decoration: none; }
       <div class="preset-body">
         <p>Elevated threshold, increased human review on borderlines. Calibrated for situations where every admit will actually be assigned to a mission. Operational readiness weighted higher.</p>
         <div class="preset-params">
-          <span class="param-chip">Threshold ≥70</span>
+          <span class="param-chip">Approve ≥70</span>
           <span class="param-chip">quant 0.65</span>
           <span class="param-chip">More review</span>
         </div>
@@ -399,7 +399,7 @@ footer a { color: #5baee8; text-decoration: none; }
       <div class="preset-body">
         <p>Most rigorous tier. Strict reviewer pool, highest threshold, quantitative signals dominate. Flight hours, fitness scores, and medical clearance are decisive. Zero margin for error.</p>
         <div class="preset-params">
-          <span class="param-chip">Threshold ≥74</span>
+          <span class="param-chip">Approve ≥74</span>
           <span class="param-chip">quant 0.72</span>
           <span class="param-chip">Strict pool</span>
         </div>
@@ -422,7 +422,7 @@ footer a { color: #5baee8; text-decoration: none; }
           <div class="tier-badge">Low composite risk</div>
         </div>
         <div class="tier-body">
-          <p>Confident assessment, score well clear of thresholds, dimensions agree. AI recommendation is final. A configurable spot-check rate still routes a fraction for calibration.</p>
+          <p>Confident assessment, score well clear of thresholds, dimensions agree. AI recommendation is final.</p>
         </div>
       </div>
       <div class="tier-card">
@@ -480,16 +480,16 @@ footer a { color: #5baee8; text-decoration: none; }
     <div class="ctrl">
       <div class="ctrl-label">
         <h4>Approval Threshold</h4>
-        <div class="ctrl-range">0–100 score cutoff</div>
+        <div class="ctrl-range">55–95 score cutoff</div>
       </div>
       <div class="ctrl-desc">Raises or lowers the bar for an Approved outcome. Raising it flips borderline approvals to waitlisted, increases composite risk scores, and pushes more cases into higher routing tiers. Routing and scoring are coupled.</div>
     </div>
     <div class="ctrl">
       <div class="ctrl-label">
-        <h4>Human Review Rate</h4>
-        <div class="ctrl-range">0–100% of auto cases</div>
+        <h4>High Confidence</h4>
+        <div class="ctrl-range">0.50–0.99</div>
       </div>
-      <div class="ctrl-desc">The calibration lever. Sets the fraction of Auto Decision cases that receive a spot-check review, generating human-AI agreement data on cases the system was already confident about.</div>
+      <div class="ctrl-desc">The automation lever. Sets how confident the system must be before a case can skip human review. Lower it and more candidates, including declined ones, get a final decision with no person involved.</div>
     </div>
   </div>
 </section>

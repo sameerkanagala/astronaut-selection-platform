@@ -35,9 +35,9 @@ FETCH_WORKERS = 8
 # Retention: only this many saved runs are kept (older ones are pruned after
 # each save) and only this many are ever listed. Override with MAX_SAVED_RUNS.
 try:
-    MAX_SAVED_RUNS = max(1, int(os.environ.get("MAX_SAVED_RUNS", "8")))
+    MAX_SAVED_RUNS = max(1, int(os.environ.get("MAX_SAVED_RUNS", "10")))
 except ValueError:
-    MAX_SAVED_RUNS = 8
+    MAX_SAVED_RUNS = 10
 
 # Safety: prune_results() refuses to delete more than this many files in one
 # call (logs an error and deletes nothing instead).
@@ -191,9 +191,10 @@ def _load_from_local() -> List[Application]:
     return apps
 
 
-def save_results(job_id: str, decision_dicts: list, calibration: Optional[dict] = None) -> str:
+def save_results(job_id: str, decision_dicts: list, calibration: Optional[dict] = None,
+                 policy: Optional[dict] = None) -> str:
     """Persist a batch of already-serialized decision dicts (plus the
-    calibration report for this run, if any) to results/ — S3 if
+    calibration report and the exact policy used, if given) to results/ — S3 if
     configured, else a local results/ folder. Returns the filename
     written (not the full key)."""
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -204,6 +205,7 @@ def save_results(job_id: str, decision_dicts: list, calibration: Optional[dict] 
             "run_id": job_id,
             "timestamp": now.isoformat(),
             "applicant_count": len(decision_dicts),
+            "policy": policy,
             "decisions": decision_dicts,
             "calibration": calibration,
         },
@@ -248,6 +250,15 @@ def _normalize_meta(meta: dict, fallback_timestamp: str) -> dict:
     }
 
 
+def _strip_raw_matches(data: dict) -> dict:
+    """Older runs saved the original value of each redacted item. Drop those
+    on read, so an old file can't hand back what was masked."""
+    for d in data.get("decisions") or []:
+        for f in (d.get("redaction") or {}).get("findings") or []:
+            f.pop("match", None)
+    return data
+
+
 def _cache_result(filename: str, data: dict) -> None:
     with _cache_lock:
         _result_cache[filename] = data
@@ -282,6 +293,7 @@ def load_result(filename: str) -> dict:
         with open(os.path.join("results", filename)) as f:
             data = json.load(f)
 
+    _strip_raw_matches(data)
     _cache_result(filename, data)
     return data
 

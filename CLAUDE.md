@@ -20,7 +20,7 @@ python app.py
 gunicorn app:app --bind 0.0.0.0:5000 --workers 1 --threads 4 --timeout 300
 ```
 
-There are no automated tests. Manual testing is done through the browser UI or by importing `astronaut_eval` modules directly.
+Run the tests with `python -m unittest discover tests`. Manual testing is done through the browser UI or by importing `astronaut_eval` modules directly.
 
 ## Storage
 
@@ -54,7 +54,7 @@ results/results_<timestamp>_<job_id>.json   ← one file per evaluation run
 
 Use the `/api/results` endpoint or the Past Runs dropdown on `/dashboard`.
 
-**Retention:** only the newest `MAX_SAVED_RUNS` runs (default 8, env var of
+**Retention:** only the newest `MAX_SAVED_RUNS` runs (default 10, env var of
 the same name) are kept. After every successful `save_results()`, older
 result files are deleted (S3: `DeleteObjects`; local: file removal).
 Pruning failures are logged and never fail the save or the run.

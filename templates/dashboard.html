@@ -28,17 +28,9 @@ html,body{height:100%;font-family:var(--font);background:var(--lgrey);color:var(
 select.preset-sel{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);
   color:#fff;border-radius:5px;padding:4px 8px;font-size:12px;cursor:pointer;outline:none}
 select.preset-sel option{background:#1e2b3c}
-.mode-toggle{display:flex;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden}
-.mode-btn{padding:4px 10px;font-size:12px;cursor:pointer;color:rgba(255,255,255,.6);
-  border:none;background:transparent;transition:all .15s}
-.mode-btn.active{background:var(--teal);color:#fff}
-.run-btn{padding:6px 16px;background:var(--teal);border:none;color:#fff;border-radius:5px;
-  font-size:12px;font-weight:600;cursor:pointer;min-width:110px;transition:background .15s}
-.run-btn:hover:not(:disabled){background:var(--teal-h)}
-.run-btn:disabled{opacity:.6;cursor:not-allowed}
-.run-btn.running{background:#4a5568}
-.progress-bar-wrap{height:2px;background:rgba(0,0,0,.1)}
-.progress-bar{height:2px;background:var(--teal);width:0%;transition:width .3s}
+.topbar a.about-link{margin-left:auto;padding:5px 12px;border:1px solid rgba(255,255,255,.25);
+  border-radius:6px;color:#fff;font-weight:600}
+.topbar a.about-link:hover{background:rgba(255,255,255,.1)}
 
 /* ── Tab nav ── */
 .tab-nav{background:var(--white);border-bottom:1px solid var(--border);
@@ -196,19 +188,12 @@ table.dt tr.exp td{background:var(--teal-bg)}
 <div class="topbar">
   <div class="topbar-title">Evaluation Dashboards</div>
   <a href="/">← Evaluator</a>
-  <a href="/about" target="_blank">ℹ️ About</a>
-  <select class="preset-sel" id="preset-sel">
-    <option value="initial_screening">Initial Screening</option>
-    <option value="mission_assignment">Mission Assignment</option>
-    <option value="deep_space">Deep Space</option>
-  </select>
-  <button class="run-btn" id="run-btn" onclick="startEval()">▶ Run Evaluation</button>
   <select class="preset-sel" id="past-runs-sel" onchange="loadPastRunDash(this.value)"
     style="max-width:220px;cursor:pointer" title="Load a saved run">
     <option value="">📁 Load past run…</option>
   </select>
+  <a class="about-link" href="/about" target="_blank">ℹ️ About</a>
 </div>
-<div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar"></div></div>
 
 <!-- Tab nav -->
 <div class="tab-nav">
@@ -257,7 +242,7 @@ table.dt tr.exp td{background:var(--teal-bg)}
     <div class="cc">
       <div class="cc-title">Decision funnel <span class="cc-badge" id="funnel-badge">live</span></div>
       <div class="funnel-wrap" id="funnel-wrap">
-        <div class="empty-state"><div class="icon">⏳</div><div>Run evaluation to see funnel</div></div>
+        <div class="empty-state"><div class="icon">⏳</div><div>No runs yet. Start one in the <a href="/">Evaluator</a>.</div></div>
       </div>
     </div>
     <div class="cc">
@@ -273,7 +258,7 @@ table.dt tr.exp td{background:var(--teal-bg)}
   </div>
   <div class="chart-grid-2">
     <div class="cc">
-      <div class="cc-title">Score distribution <span class="cc-badge">approve ≥70 · waitlist 50–69 · decline &lt;50</span></div>
+      <div class="cc-title">Score distribution <span class="cc-badge"><span data-cutoffs>AI recommends: approve ≥70 · waitlist 50+ (weighted score)</span></span></div>
       <div style="position:relative;height:170px"><canvas id="c-hist" role="img" aria-label="Histogram of scores in 10-point bins">No data.</canvas></div>
       <div class="stat-row" id="score-stats" style="margin-top:8px"></div>
     </div>
@@ -397,7 +382,7 @@ table.dt tr.exp td{background:var(--teal-bg)}
   </div>
   <div class="chart-grid-2r">
     <div class="cc">
-      <div class="cc-title">Score histogram <span class="cc-badge">stacked by outcome · approve ≥70 · waitlist 50–69</span></div>
+      <div class="cc-title">Score histogram <span class="cc-badge">stacked by outcome · <span data-cutoffs>AI recommends: approve ≥70 · waitlist 50+ (weighted score)</span></span></div>
       <div style="position:relative;height:210px"><canvas id="c-hist2" role="img" aria-label="Stacked histogram of scores by outcome">No data.</canvas></div>
     </div>
     <div class="cc">
@@ -518,8 +503,7 @@ table.dt tr.exp td{background:var(--teal-bg)}
 // ════════════════════════════════════════════════════════════════════════
 // STATE
 // ════════════════════════════════════════════════════════════════════════
-let decisions = [], calibration = null, jobId = null, pollTimer = null;
-const mode = 'redaction_only'; // fixed — no mode toggle in this demo
+let decisions = [], calibration = null, runPolicy = null;
 let activeTab = 'funnel';
 let drillFilter = {}, drillExpanded = {};
 const charts = {}; // keyed by canvas id
@@ -548,8 +532,9 @@ const DIM_LABELS = { academic:'Technical', financial:'Physical/Med', leadership:
       const c = sessionStorage.getItem('dash_c');
       if (d) {
         decisions = JSON.parse(d); if (c) calibration = JSON.parse(c);
+        runPolicy = JSON.parse(sessionStorage.getItem('dash_p') || 'null');
         refreshAll();
-        showStrip('done', `✓ Your run — ${decisions.length} candidates`);
+        showStrip('done', `✓ Your run — ${decisions.length} candidates${policyTag()}`);
         return;
       }
     } catch(e) {}
@@ -572,81 +557,30 @@ function switchTab(id, el) {
 }
 
 // ════════════════════════════════════════════════════════════════════════
-// RUN / POLL
-// ════════════════════════════════════════════════════════════════════════
-async function startEval() {
-  if (jobId) return;
-  decisions = []; calibration = null;
-  drillFilter = {}; drillExpanded = {};
-  destroyAll();
-  resetKPIs();
-  hideDrills();
-
-  const btn = document.getElementById('run-btn');
-  btn.textContent = '⏳ Running…'; btn.disabled = true; btn.classList.add('running');
-  showStrip('running', '<span class="spin">↻</span> Starting evaluation…');
-
-  try {
-    const r = await fetch('/api/evaluate', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ mode, policy: { program_type: document.getElementById('preset-sel').value } })
-    });
-    const d = await r.json();
-    if (d.error) { showStrip('error', d.error); resetBtn(); return; }
-    jobId = d.job_id;
-    pollTimer = setInterval(doPoll, 600);
-  } catch(e) {
-    showStrip('error', 'Cannot connect to server. Is the app running on port 5000?');
-    resetBtn();
-  }
-}
-
-async function doPoll() {
-  if (!jobId) return;
-  try {
-    const r = await fetch(`/api/poll/${jobId}`);
-    if (r.status === 404) { stopPoll(); return; }
-    const d = await r.json();
-    (d.events || []).forEach(handleEvent);
-    if (d.status === 'done' || d.status === 'error') stopPoll();
-  } catch(e) {}
-}
-
-function handleEvent(ev) {
-  if (ev.type === 'start') {
-    showStrip('running', `<span class="spin">↻</span> Evaluating ${ev.total} candidates…`);
-    setProgress(0, ev.total);
-  } else if (ev.type === 'processing') {
-    setProgress(ev.index - 1, ev.total);
-    showStrip('running', `<span class="spin">↻</span> ${ev.index}/${ev.total} — ${ev.name}`);
-  } else if (ev.type === 'result') {
-    decisions.push(ev.decision);
-    setProgress(ev.index, ev.total);
-    refreshAll();
-  } else if (ev.type === 'calibration') {
-    calibration = ev.report;
-    renderAlignment();
-  } else if (ev.type === 'done') {
-    setProgress(decisions.length, decisions.length);
-    showStrip('done', `✓ Complete — ${decisions.length} candidates evaluated`);
-    resetBtn();
-    try { sessionStorage.setItem('dash_d', JSON.stringify(decisions)); if (calibration) sessionStorage.setItem('dash_c', JSON.stringify(calibration)); } catch(e) {}
-    loadPastRunsDash();
-  } else if (ev.type === 'error') {
-    showStrip('error', ev.message || 'Error during evaluation');
-    resetBtn();
-  }
-}
-
-function stopPoll() { clearInterval(pollTimer); pollTimer = null; jobId = null; }
-function setProgress(n, t) { document.getElementById('progress-bar').style.width = (t > 0 ? Math.round(n/t*100) : 0) + '%'; }
-function resetBtn() { stopPoll(); const b = document.getElementById('run-btn'); b.textContent = '▶ Run Evaluation'; b.disabled = false; b.classList.remove('running'); }
-
-// ════════════════════════════════════════════════════════════════════════
 // REFRESH ALL
 // ════════════════════════════════════════════════════════════════════════
+// Cutoffs from the policy this run used. Runs saved before policies were
+// recorded all used 70 / 50 / 5.
+function cutoffs() {
+  const s = (runPolicy && runPolicy.settings) || {};
+  return { approve: s.approve_threshold ?? 70, waitlist: s.waitlist_threshold ?? 50, zone: s.cutoff_zone_pts ?? 5 };
+}
+function escapeHtml(t) {
+  return String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+function policyTag() {
+  return runPolicy
+    ? ` — ${escapeHtml(runPolicy.settings.program_name)} — policy ${runPolicy.version}`
+    : ' — policy not recorded';
+}
+
 function refreshAll() {
   if (!decisions.length) return;
+  const cut = cutoffs();
+  document.querySelectorAll('[data-cutoffs]').forEach(el => {
+    el.textContent = `AI recommends: approve ≥${cut.approve} · waitlist ${cut.waitlist}+ (weighted score)`;
+  });
+  document.getElementById('ks-near').textContent = `within ±${cut.zone} pts of ${cut.waitlist} or ${cut.approve}`;
   renderFunnelKPIs();
   renderFunnel();
   renderOutcomeChart();
@@ -985,7 +919,7 @@ function renderScoresTab() {
   const scores = decisions.map(d=>d.total_score);
   const sorted = [...scores].sort((a,b)=>a-b);
   const mean = AVG(scores), median = sorted[Math.floor(sorted.length/2)], sd = stdDev(scores);
-  const nearCutoff = decisions.filter(d=>(Math.abs(d.total_score-70)<=5||Math.abs(d.total_score-50)<=5)).length;
+  const nearCutoff = decisions.filter(d=>(Math.abs(d.total_score-cutoffs().approve)<=cutoffs().zone||Math.abs(d.total_score-cutoffs().waitlist)<=cutoffs().zone)).length;
 
   document.getElementById('kv-mean').textContent   = mean.toFixed(1);
   document.getElementById('kv-median').textContent = median.toFixed(1);
@@ -1358,18 +1292,20 @@ async function fetchRun(url) {
 function showRun(data, label, filename, notice) {
   decisions = data.decisions || [];
   calibration = data.calibration || null;
+  runPolicy = data.policy || null;
   drillFilter = {}; drillExpanded = {};
   destroyAll();
   resetKPIs();
   hideDrills();
   if (decisions.length) refreshAll();
   const ts = data.timestamp ? new Date(data.timestamp).toLocaleString() : (filename || '');
-  const msg = `✓ ${label} — ${ts} — ${decisions.length} candidates`;
+  const msg = `✓ ${label} — ${ts} — ${decisions.length} candidates${policyTag()}`;
   if (notice) showStrip('warn', `${notice} — showing the latest run instead. ${msg}`);
   else showStrip('done', msg);
   // Keep sessionStorage in sync so page reloads preserve the view
   try {
     sessionStorage.setItem('dash_d', JSON.stringify(decisions));
+    sessionStorage.setItem('dash_p', JSON.stringify(runPolicy));
     if (calibration) sessionStorage.setItem('dash_c', JSON.stringify(calibration));
     else sessionStorage.removeItem('dash_c');
   } catch(e) {}
@@ -1396,7 +1332,7 @@ async function loadPastRunDash(filename) {
 function destroyAll() {
   Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});
   Object.keys(charts).forEach(k=>delete charts[k]);
-  document.getElementById('funnel-wrap').innerHTML = '<div class="empty-state"><div class="icon">⏳</div><div>Run evaluation to see funnel</div></div>';
+  document.getElementById('funnel-wrap').innerHTML = '<div class="empty-state"><div class="icon">⏳</div><div>No runs yet. Start one in the <a href="/">Evaluator</a>.</div></div>';
   ['lg-outcome','lg-routing1','score-stats','lg-routing-stats','lg-routing-outcome','lg-dim-outcome','lg-flip','cal-insights','disagr-table','rv-table','signal-flags-wrap'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.innerHTML='';
   });

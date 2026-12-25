@@ -12,7 +12,7 @@ from astronaut_eval.models import Application, Decision, ReviewType, AuditStep
 from astronaut_eval.stub_agents import StubAnalysisAgent, StubScoringAgent
 from astronaut_eval.human_review import HumanReviewLayer
 from astronaut_eval.signal_evaluator import SignalEvaluator
-from astronaut_eval.policy import ProgramPolicy, PRESETS
+from astronaut_eval.policy import ProgramPolicy, PRESETS, policy_version
 
 
 class RedactionOnlyOrchestrator:
@@ -24,7 +24,8 @@ class RedactionOnlyOrchestrator:
         self.analysis_agent = StubAnalysisAgent()
         self.scoring_agent = StubScoringAgent(
             self.policy.confidence_high, self.policy.confidence_low,
-            getattr(self.policy, "quant_weight", 0.50))
+            getattr(self.policy, "quant_weight", 0.50),
+            self.policy.approve_threshold, self.policy.waitlist_threshold)
         self.signal_evaluator = SignalEvaluator()
         self.human_review_layer = HumanReviewLayer()
         self.verbose = verbose
@@ -58,7 +59,8 @@ class RedactionOnlyOrchestrator:
         self._log("  [2/5] Scoring (stub heuristics, no Claude call) ...")
         scoring = self.scoring_agent.score(redacted, evidence)
         audit.append(AuditStep(step="2_rubric_scoring", agent="StubScoringAgent",
-                                summary=(f"Total {scoring.rubric_scores.total:.1f}/100 | "
+                                summary=(f"Weighted score {scoring.weighted_total:.1f}/100 "
+                                         f"(unweighted {scoring.rubric_scores.total:.1f}) | "
                                          f"{scoring.ai_recommendation.value} | conf={scoring.confidence:.2f}"),
                                 metadata=scoring.rubric_scores.to_dict()))
 
@@ -75,8 +77,10 @@ class RedactionOnlyOrchestrator:
 
         review_type = signals.recommended_route
         audit.append(AuditStep(step="4_routing_decision", agent="RedactionOnlyOrchestrator",
-                                summary=f"Routed to: {review_type.value} — {signals.routing_rationale}",
-                                metadata={"policy": self.policy.program_name}))
+                                summary=f"Routed to: {review_type.value} — {signals.routing_rationale} "
+                                        f"[policy {policy_version(self.policy)}]",
+                                metadata={"policy": self.policy.program_name,
+                                          "policy_version": policy_version(self.policy)}))
         self._log(f"  [4/5] Routed -> {review_type.value}")
 
         human_review = None
