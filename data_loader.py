@@ -22,6 +22,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
+import signing
 from astronaut_eval.models import Application
 
 log = logging.getLogger(__name__)
@@ -192,25 +193,29 @@ def _load_from_local() -> List[Application]:
 
 
 def save_results(job_id: str, decision_dicts: list, calibration: Optional[dict] = None,
-                 policy: Optional[dict] = None) -> str:
+                 policy: Optional[dict] = None, lineage: Optional[dict] = None) -> str:
     """Persist a batch of already-serialized decision dicts (plus the
-    calibration report and the exact policy used, if given) to results/ — S3 if
+    calibration report, the exact policy and the lineage, if given) to results/ — S3 if
     configured, else a local results/ folder. Returns the filename
     written (not the full key)."""
     now = datetime.datetime.now(datetime.timezone.utc)
     timestamp = now.strftime("%Y%m%d_%H%M%S")
     filename = f"results_{timestamp}_{job_id[:6]}.json"
-    payload = json.dumps(
+    run = json.loads(json.dumps(
         {
+            "filename": filename,
             "run_id": job_id,
             "timestamp": now.isoformat(),
             "applicant_count": len(decision_dicts),
             "policy": policy,
+            "lineage": lineage,
             "decisions": decision_dicts,
             "calibration": calibration,
-        },
-        separators=(",", ":"),
-    )
+        }))
+    signature = signing.sign(run)
+    if signature:
+        run["signature"] = signature
+    payload = json.dumps(run, separators=(",", ":"))
 
     if S3_BUCKET_NAME:
         _s3().put_object(
@@ -230,7 +235,8 @@ def save_results(job_id: str, decision_dicts: list, calibration: Optional[dict] 
 
     _clear_results_cache()
     # Seed the parse cache so opening this run needs no storage read.
-    _cache_result(filename, json.loads(payload))
+    run["signature_check"] = signing.check(run, filename)
+    _cache_result(filename, run)
     try:
         prune_results()
     except Exception:
@@ -293,6 +299,8 @@ def load_result(filename: str) -> dict:
         with open(os.path.join("results", filename)) as f:
             data = json.load(f)
 
+    # Before anything touches the data: the signature covers it as saved.
+    data["signature_check"] = signing.check(data, filename)
     _strip_raw_matches(data)
     _cache_result(filename, data)
     return data

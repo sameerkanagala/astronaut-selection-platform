@@ -369,7 +369,7 @@ footer a { color: #5baee8; text-decoration: none; }
         <p>High volume, early-funnel</p>
       </div>
       <div class="preset-body">
-        <p>Generous approval threshold, balanced signal hierarchy, low auto-decision ceiling. Processes a large applicant pool efficiently, reserving human review for genuine borderline cases.</p>
+        <p>Generous approval threshold, balanced signal hierarchy, highest auto-decision ceiling of the three. Processes a large applicant pool efficiently, reserving human review for genuine borderline cases.</p>
         <div class="preset-params">
           <span class="param-chip">Approve ≥65</span>
           <span class="param-chip">quant 0.55</span>
@@ -406,6 +406,8 @@ footer a { color: #5baee8; text-decoration: none; }
       </div>
     </div>
   </div>
+  <h3 style="margin:36px 0 8px">Every run can be traced to what produced it.</h3>
+  <p class="section-intro">Each saved run records four versions: the Git build, the policy, the scoring rubric, and every application it read. Together they give the run its own ID. The same ID means the same inputs, and the same decisions. Change any one of them and the ID changes. Runs are signed with Ed25519, so a run edited after it was saved no longer matches its signature. This demo keeps the last 10 runs. It doesn't track who changed a policy or why, or prove that no run was deleted.</p>
 </section>
 
 <!-- ROUTING TIERS - dark band -->
@@ -413,7 +415,7 @@ footer a { color: #5baee8; text-decoration: none; }
   <div class="section">
     <div class="section-label">Routing Engine</div>
     <h2>Four tiers. Calibrated uncertainty.</h2>
-    <p class="section-intro">After scoring, the Signal Evaluator computes a composite risk score — a measure of how much the system trusts its own assessment, not the score itself. High risk = high uncertainty = more human.</p>
+    <p class="section-intro">After scoring, the Signal Evaluator computes a composite risk score — a measure of how much the system trusts its own assessment, not the score itself. High risk = high uncertainty = more human. A score close to a cutoff always gets a person.</p>
 
     <div class="tiers-grid">
       <div class="tier-card">
@@ -422,7 +424,7 @@ footer a { color: #5baee8; text-decoration: none; }
           <div class="tier-badge">Low composite risk</div>
         </div>
         <div class="tier-body">
-          <p>Confident assessment, score well clear of thresholds, dimensions agree. AI recommendation is final.</p>
+          <p>Confident assessment, score well clear of thresholds, dimensions agree. The review ends here. In a real program, a person still makes the award.</p>
         </div>
       </div>
       <div class="tier-card">

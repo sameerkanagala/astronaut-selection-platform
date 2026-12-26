@@ -696,6 +696,7 @@ const mode           = 'redaction_only';
 let allApps          = [];
 let decisions        = [];
 let basePreset       = 'initial_screening';   // template the current settings started from
+let runLineage       = null;   // build, policy, rubric and application versions
 let runPolicy        = null;   // { version, settings } the current results were produced with
 let presets          = {};
 let awardSensitivity = 'low';
@@ -921,6 +922,7 @@ function handleEvent(ev) {
   switch (ev.type) {
     case 'start':
       runPolicy = ev.policy || null;
+      runLineage = ev.lineage || null;
       break;
     case 'processing':
       updateProgress(ev.index, ev.total, ev.app_id, ev.name, 'active');
@@ -951,6 +953,7 @@ function handleEvent(ev) {
       try {
         sessionStorage.setItem('dash_d', JSON.stringify(decisions));
         sessionStorage.setItem('dash_p', JSON.stringify(runPolicy));
+        sessionStorage.setItem('dash_l', JSON.stringify(runLineage));
       } catch(e) {}
       break;
     case 'error':

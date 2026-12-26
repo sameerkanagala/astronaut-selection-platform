@@ -1,4 +1,5 @@
 """Run with: python -m unittest discover tests"""
+import base64
 import copy
 import json
 import os
@@ -7,15 +8,20 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.pop("S3_BUCKET_NAME", None)
 
 import app as webapp
 import data_loader
+import lineage
+import signing
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from astronaut_eval.policy import (PRESETS, policy_from_dict, policy_to_dict,
                                    policy_version, validate_policy)
 from astronaut_eval.stub_agents import StubOrchestrator
+from lineage import build_lineage
 
 
 class PolicyVersion(unittest.TestCase):
@@ -129,6 +135,8 @@ class SavedRun(unittest.TestCase):
         settings = run["policy"]["settings"]
         self.assertEqual(settings["approve_threshold"], 72)
         self.assertEqual(run["policy"]["version"], policy_version(policy_from_dict(settings)))
+        self.assertEqual(run["lineage"]["policy"], run["policy"]["version"])
+        self.assertEqual(len(run["lineage"]["applications"]), len(run["decisions"]))
         text = json.dumps(run, ensure_ascii=False)
         self.assertIn(run["policy"]["version"], json.dumps(run["decisions"][0]["audit_trail"]))
         # Emails and phones must be gone everywhere; names of other people too.
@@ -144,6 +152,100 @@ class SavedRun(unittest.TestCase):
     def _findings(a):
         from pii_redaction import StubPIIRedactor
         return StubPIIRedactor().redact(a)[1].findings
+
+
+class Lineage(unittest.TestCase):
+    def setUp(self):
+        self.apps = data_loader.load_applications()
+        self.policy = copy.deepcopy(PRESETS["deep_space"])
+
+    def test_same_lineage_gives_the_same_decisions(self):
+        def run():
+            orch = webapp._build_redaction_only_orchestrator(self.policy)
+            ds = [webapp.decision_to_dict(orch.evaluate(a)) for a in self.apps]
+            return build_lineage(self.policy, self.apps)["id"], [
+                (d["app_id"], d["weighted_score"], d["review_type"], d["final_outcome"]) for d in ds]
+        self.assertEqual(run(), run())
+
+    def test_each_part_changes_the_run_id(self):
+        base = build_lineage(self.policy, self.apps)
+        self.policy.approve_threshold += 1
+        policy = build_lineage(self.policy, self.apps)
+        self.assertNotEqual(policy["id"], base["id"])
+        self.assertEqual(policy["rubric"], base["rubric"])
+        self.policy.approve_threshold -= 1
+
+        edited = copy.deepcopy(self.apps)
+        edited[3].flight_hours += 1
+        apps = build_lineage(self.policy, edited)
+        self.assertNotEqual(apps["id"], base["id"])
+        self.assertEqual([a != b for a, b in zip(apps["applications"], base["applications"])].count(True), 1)
+
+        for name in ("build_version", "rubric_version"):
+            with mock.patch.object(lineage, name, return_value="other"):
+                self.assertNotEqual(build_lineage(self.policy, self.apps)["id"], base["id"])
+
+    def test_build_comes_from_railway(self):
+        with mock.patch.dict(os.environ, {"RAILWAY_GIT_COMMIT_SHA": "a" * 40}):
+            lineage.build_version.cache_clear()
+            self.assertEqual(lineage.build_version(), "a" * 40)
+        lineage.build_version.cache_clear()
+
+
+class Signing(unittest.TestCase):
+    NAME = "results_20260101_000000_abc123.json"
+
+    def setUp(self):
+        key = Ed25519PrivateKey.generate()
+        public = key.public_key().public_bytes_raw()
+        self.key_id = signing.key_id(public)
+        for p in (mock.patch.dict(os.environ, {"RUN_SIGNING_KEY": base64.b64encode(key.private_bytes_raw()).decode()}),
+                  mock.patch.object(signing, "_public_keys", lambda: {self.key_id: base64.b64encode(public).decode()})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.run_ = {"filename": self.NAME, "decisions": [{"name": "Zoë", "final_outcome": "declined", "score": 94.0}]}
+        self.run_["signature"] = signing.sign(self.run_)
+
+    def test_valid_until_anything_changes(self):
+        downloaded = json.loads(json.dumps(self.run_, indent=2))
+        self.assertEqual(signing.check(downloaded, self.NAME), "valid")
+        downloaded["decisions"][0]["final_outcome"] = "approved"
+        self.assertEqual(signing.check(downloaded, self.NAME), "invalid")
+        self.assertEqual(signing.check({**self.run_, "extra": 1}), "invalid")
+
+    def test_run_copied_over_another_file_is_invalid(self):
+        self.assertEqual(signing.check(self.run_, "results_20260102_000000_abc123.json"), "invalid")
+
+    def test_other_key_and_damaged_signature(self):
+        sig = self.run_["signature"]
+        self.assertEqual(signing.check({**self.run_, "signature": {**sig, "key_id": "key-x"}}), "unknown_key")
+        for bad in ({**sig, "value": "AAAA"}, {**sig, "value": None}, "text", {"value": "x"}):
+            self.assertNotEqual(signing.check({**self.run_, "signature": bad}), "valid")
+
+    def test_missing_or_bad_key_saves_unsigned(self):
+        for value in ("", "not a key"):
+            with mock.patch.dict(os.environ, {"RUN_SIGNING_KEY": value}), self.assertLogs(signing.log) if value else mock.MagicMock():
+                self.assertIsNone(signing.sign(self.run_))
+        self.assertEqual(signing.check({"filename": self.NAME}), "unsigned")
+
+    def test_edited_file_is_caught_when_loaded(self):
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                name = data_loader.save_results("abc1234567", [{"final_outcome": "declined"}])
+                data_loader._result_cache.clear()
+                self.assertEqual(data_loader.load_result(name)["signature_check"], "valid")
+                path = os.path.join("results", name)
+                with open(path) as f:
+                    text = f.read()
+                self.assertNotIn(os.environ["RUN_SIGNING_KEY"], text)
+                with open(path, "w") as f:
+                    f.write(text.replace("declined", "approved"))
+                data_loader._result_cache.clear()
+                self.assertEqual(data_loader.load_result(name)["signature_check"], "invalid")
+            finally:
+                os.chdir(cwd)
 
 
 class Retention(unittest.TestCase):

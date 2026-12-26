@@ -72,6 +72,21 @@ settings (`policy.version` in the result file, and in each candidate's audit
 trail). Identical settings always give the same ID, and any change gives a new
 one, so an old decision can be traced to the exact rules behind it.
 
+Each run also records its lineage (`lineage.py`): the Git build, the policy, the
+rubric and every application, each with its own version, plus one ID for the
+run computed from all of them. The dashboard shows it under "Lineage". It is
+stored inside the run's own file, so it is kept for the last 10 runs only.
+
+Saved runs are signed with Ed25519 (`signing.py`) when `RUN_SIGNING_KEY` is set.
+The dashboard shows whether a run still matches its signature, and anyone can
+check a downloaded run with `python signing.py verify run.json`. To set up or
+replace the key, run `python signing.py generate | pbcopy`, commit the updated
+`signing_keys.json` (public keys only; keep the old ones), and save the
+clipboard as `RUN_SIGNING_KEY` in Railway. Never commit the private key.
+
+A signature shows a run wasn't edited by someone without the key. It doesn't
+prove when it was made or that no run was deleted.
+
 Not covered: who changed a policy, when, or why, and approval before a change
 takes effect.
 

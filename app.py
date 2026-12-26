@@ -39,6 +39,7 @@ import data_loader
 from astronaut_eval.models   import DecisionOutcome, ReviewType
 from astronaut_eval.policy   import (PRESETS, policy_from_dict, policy_to_dict,
                                      policy_version, validate_policy)
+from lineage import build_lineage
 
 app = Flask(__name__)
 
@@ -203,7 +204,8 @@ def _run_job(job_id: str, mode: str, selected: list, policy):
             orchestrator = StubOrchestrator(verbose=False, policy=policy)
 
         policy_record = {"version": policy_version(policy), "settings": policy_to_dict(policy)}
-        _push(job_id, "start", total=len(selected), policy=policy_record)
+        lineage = build_lineage(policy, selected)
+        _push(job_id, "start", total=len(selected), policy=policy_record, lineage=lineage)
 
         decisions = []
         for i, application in enumerate(selected):
@@ -224,7 +226,8 @@ def _run_job(job_id: str, mode: str, selected: list, policy):
         _push(job_id, "calibration", report=calib_dict)
 
         # ── Persist results (real S3 in production, local results/ in dev) ──
-        filename = data_loader.save_results(job_id, decision_dicts, calib_dict, policy_record)
+        filename = data_loader.save_results(job_id, decision_dicts, calib_dict,
+                                            policy_record, lineage)
         _push(job_id, "saved", filename=filename)
 
         _push(job_id, "done")

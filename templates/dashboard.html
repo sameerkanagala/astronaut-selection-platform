@@ -51,6 +51,12 @@ select.preset-sel option{background:#1e2b3c}
 /* ── Status strip ── */
 .status-strip{border-radius:7px;padding:7px 12px;font-size:12px;
   margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.lineage{font-size:12px;margin:8px 0;color:var(--text)}
+.lineage summary{cursor:pointer;font-weight:600}
+.lineage table{margin-top:6px;border-collapse:collapse}
+.lineage th{font-weight:600;text-align:left}
+.lineage th,.lineage td{padding:3px 16px 3px 0;vertical-align:top}
+.lineage code{overflow-wrap:anywhere}
 .status-strip.running{background:var(--teal-bg);border:1px solid #b2e4ed;color:#0a6678}
 .status-strip.done{background:var(--green-bg);border:1px solid #a0d8b8;color:var(--green)}
 .status-strip.warn{background:#fffbeb;border:1px solid #f3d98b;color:#8a5a00}
@@ -207,6 +213,10 @@ table.dt tr.exp td{background:var(--teal-bg)}
 
 <div class="page">
 <div id="status-strip" class="status-strip hidden"></div>
+<details id="lineage" class="lineage hidden">
+  <summary>Lineage: what produced these results</summary>
+  <table><tbody id="lineage-body"></tbody></table>
+</details>
 
 <!-- ══ TAB 1: FUNNEL OVERVIEW ═════════════════════════════════════════════════ -->
 <div class="tab-panel active" id="tab-funnel">
@@ -503,7 +513,7 @@ table.dt tr.exp td{background:var(--teal-bg)}
 // ════════════════════════════════════════════════════════════════════════
 // STATE
 // ════════════════════════════════════════════════════════════════════════
-let decisions = [], calibration = null, runPolicy = null;
+let decisions = [], calibration = null, runPolicy = null, runLineage = null, runSignature = null;
 let activeTab = 'funnel';
 let drillFilter = {}, drillExpanded = {};
 const charts = {}; // keyed by canvas id
@@ -533,6 +543,7 @@ const DIM_LABELS = { academic:'Technical', financial:'Physical/Med', leadership:
       if (d) {
         decisions = JSON.parse(d); if (c) calibration = JSON.parse(c);
         runPolicy = JSON.parse(sessionStorage.getItem('dash_p') || 'null');
+        runLineage = JSON.parse(sessionStorage.getItem('dash_l') || 'null');
         refreshAll();
         showStrip('done', `✓ Your run — ${decisions.length} candidates${policyTag()}`);
         return;
@@ -574,8 +585,38 @@ function policyTag() {
     : ' — policy not recorded';
 }
 
+const REPO_URL = 'https://github.com/sameerkanagala/astronaut-selection-platform';
+function signatureText() {
+  const key = runSignature.key ? ` (${escapeHtml(runSignature.key)})` : '';
+  return {
+    valid: `Valid: unchanged since it was saved${key}`,
+    invalid: `<strong style="color:var(--red)">Invalid: this run does not match its signature${key}</strong>`,
+    unknown_key: `Can't check: signed with an unknown key${key}`,
+  }[runSignature.check] || 'Not signed';
+}
+function renderLineage() {
+  const box = document.getElementById('lineage');
+  box.classList.toggle('hidden', !runLineage);
+  if (!runLineage) return;
+  const l = runLineage, code = v => `<code>${escapeHtml(v)}</code>`;
+  const build = /^[0-9a-f]{40}$/.test(l.build)
+    ? `<a href="${REPO_URL}/commit/${l.build}" target="_blank" rel="noopener">${code(l.build.slice(0, 7))}</a>`
+    : code(l.build);
+  const rows = [
+    ['Run', code(l.id)],
+    ['Build', build],
+    ['Policy', code(l.policy)],
+    ['Rubric', code(l.rubric)],
+    ...(runSignature ? [['Signature', signatureText()]] : []),
+    ['Applications', l.applications.map(a => `${escapeHtml(a.id)} ${code(a.version)}`).join('<br>')],
+  ];
+  document.getElementById('lineage-body').innerHTML =
+    rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('');
+}
+
 function refreshAll() {
   if (!decisions.length) return;
+  renderLineage();
   const cut = cutoffs();
   document.querySelectorAll('[data-cutoffs]').forEach(el => {
     el.textContent = `AI recommends: approve ≥${cut.approve} · waitlist ${cut.waitlist}+ (weighted score)`;
@@ -1293,6 +1334,8 @@ function showRun(data, label, filename, notice) {
   decisions = data.decisions || [];
   calibration = data.calibration || null;
   runPolicy = data.policy || null;
+  runLineage = data.lineage || null;
+  runSignature = { check: data.signature_check || 'unsigned', key: (data.signature || {}).key_id };
   drillFilter = {}; drillExpanded = {};
   destroyAll();
   resetKPIs();
@@ -1306,6 +1349,7 @@ function showRun(data, label, filename, notice) {
   try {
     sessionStorage.setItem('dash_d', JSON.stringify(decisions));
     sessionStorage.setItem('dash_p', JSON.stringify(runPolicy));
+    sessionStorage.setItem('dash_l', JSON.stringify(runLineage));
     if (calibration) sessionStorage.setItem('dash_c', JSON.stringify(calibration));
     else sessionStorage.removeItem('dash_c');
   } catch(e) {}
