@@ -598,6 +598,7 @@ function renderLineage() {
   const box = document.getElementById('lineage');
   box.classList.toggle('hidden', !runLineage);
   if (!runLineage) return;
+  if (location.hash === '#lineage') box.open = true;  // linked from the About page
   const l = runLineage, code = v => `<code>${escapeHtml(v)}</code>`;
   const build = /^[0-9a-f]{40}$/.test(l.build)
     ? `<a href="${REPO_URL}/commit/${l.build}" target="_blank" rel="noopener">${code(l.build.slice(0, 7))}</a>`

@@ -235,6 +235,7 @@ footer a { color: #5baee8; text-decoration: none; }
     <a href="#signals">Signals</a>
     <a href="#routing">Routing</a>
     <a href="#presets">Presets</a>
+    <a href="#receipts">Traceability</a>
     <a href="#usecases">Use Cases</a>
   </div>
   <a class="nav-cta" href="https://astronaut.leadng.app/" target="_blank" rel="noopener">Launch Demo →</a>
@@ -406,8 +407,6 @@ footer a { color: #5baee8; text-decoration: none; }
       </div>
     </div>
   </div>
-  <h3 style="margin:36px 0 8px">Every run can be traced to what produced it.</h3>
-  <p class="section-intro">Each saved run records four versions: the Git build, the policy, the scoring rubric, and every application it read. Together they give the run its own ID. The same ID means the same inputs, and the same decisions. Change any one of them and the ID changes. Runs are signed with Ed25519, so a run edited after it was saved no longer matches its signature. This demo keeps the last 10 runs. It doesn't track who changed a policy or why, or prove that no run was deleted.</p>
 </section>
 
 <!-- ROUTING TIERS - dark band -->
@@ -526,6 +525,34 @@ footer a { color: #5baee8; text-decoration: none; }
   </table>
   </div>
   <p style="font-size:12px; color:#999; margin-top:10px">⭐ Most instructive cases. Run these first. Switch presets and watch the routing tiers change.</p>
+</section>
+
+<!-- TRACEABILITY -->
+<section class="section" id="receipts">
+  <div class="section-label">Traceability</div>
+  <h2>Every decision comes with a receipt.</h2>
+  <p class="section-intro">When AI helps decide something about a person, someone will eventually ask why. Every run here keeps a record that can answer.</p>
+
+  <div class="use-cases">
+    <div class="uc-card">
+      <div class="uc-icon">🧾</div>
+      <h4>Which rules were used?</h4>
+      <p>The policy, the scoring rubric, and the version of the software are recorded with every run. If the rules change later, the old decision still points to the old rules.</p>
+    </div>
+    <div class="uc-card">
+      <div class="uc-icon">🔁</div>
+      <h4>Would it decide the same way again?</h4>
+      <p>In this demo, the same rules and the same applications always give the same result. If a result is different, the record shows what changed.</p>
+    </div>
+    <div class="uc-card">
+      <div class="uc-icon">🔏</div>
+      <h4>Has anyone altered it?</h4>
+      <p>Each run is sealed when it's saved. Change a single outcome afterward and the seal no longer matches, and the dashboard says so.</p>
+    </div>
+  </div>
+
+  <p class="section-intro" style="font-size:14px;margin:28px 0 0"><strong>What it can't tell you yet:</strong> who changed a policy or why, or whether a run was deleted. This demo keeps only the last 10 runs.</p>
+  <p class="section-intro" style="font-size:14px;margin:14px 0 0"><strong>See it in action:</strong> <a href="/dashboard#lineage" target="_blank">open the receipt for the latest run →</a> Or <a href="/">run your own</a>, then open the dashboard and choose <strong>Lineage</strong>.</p>
 </section>
 
 <!-- USE CASES -->
