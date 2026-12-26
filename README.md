@@ -74,7 +74,7 @@ one, so an old decision can be traced to the exact rules behind it.
 
 Each run also records its lineage (`lineage.py`): the Git build, the policy, the
 rubric and every application, each with its own version, plus one ID for the
-run computed from all of them. The dashboard shows it under "Lineage". It is
+run computed from all of them. The dashboard shows it under "Decision receipt". It is
 stored inside the run's own file, so it is kept for the last 10 runs only.
 
 Saved runs are signed with Ed25519 (`signing.py`) when `RUN_SIGNING_KEY` is set.

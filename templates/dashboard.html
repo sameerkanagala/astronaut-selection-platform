@@ -51,12 +51,28 @@ select.preset-sel option{background:#1e2b3c}
 /* ── Status strip ── */
 .status-strip{border-radius:7px;padding:7px 12px;font-size:12px;
   margin-bottom:14px;display:flex;align-items:center;gap:8px}
-.lineage{font-size:12px;margin:8px 0;color:var(--text)}
-.lineage summary{cursor:pointer;font-weight:600}
-.lineage table{margin-top:6px;border-collapse:collapse}
-.lineage th{font-weight:600;text-align:left}
-.lineage th,.lineage td{padding:3px 16px 3px 0;vertical-align:top}
-.lineage code{overflow-wrap:anywhere}
+.lineage{background:var(--white);border:1px solid var(--border);border-radius:10px;margin:12px 0;overflow:hidden}
+.lineage summary{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;list-style:none}
+.lineage summary::-webkit-details-marker{display:none}
+.lineage summary:hover{background:var(--lgrey)}
+.lineage summary:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.lineage-title{font-size:14px;font-weight:700}
+.lineage-sub{font-size:12px;color:var(--text);opacity:.8}
+.lineage-toggle{margin-left:auto;font-size:12px;font-weight:600;color:var(--teal-h);white-space:nowrap}
+.lineage-toggle::after{content:'Show ▾'}
+.lineage[open] .lineage-toggle::after{content:'Hide ▴'}
+.lineage-body{border-top:1px solid var(--border);padding:16px}
+.lineage code{font-size:12px;overflow-wrap:anywhere}
+.lineage a{color:var(--teal-h)}
+.lineage-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.lineage-part{background:var(--lgrey);border-radius:8px;padding:10px 12px}
+.lineage-part b{display:block;font-size:12px}
+.lineage-part span{display:block;font-size:12px;margin:1px 0 6px}
+.lineage-body h4{font-size:12px;margin:16px 0 6px}
+.lineage-apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 20px;font-size:12px}
+.lineage-apps div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--border)}
+.lineage-sig{margin-top:14px;font-size:12px}
+@media(max-width:640px){.lineage summary{flex-wrap:wrap}.lineage-sub{order:9;flex-basis:100%}}
 .status-strip.running{background:var(--teal-bg);border:1px solid #b2e4ed;color:#0a6678}
 .status-strip.done{background:var(--green-bg);border:1px solid #a0d8b8;color:var(--green)}
 .status-strip.warn{background:#fffbeb;border:1px solid #f3d98b;color:#8a5a00}
@@ -214,8 +230,13 @@ table.dt tr.exp td{background:var(--teal-bg)}
 <div class="page">
 <div id="status-strip" class="status-strip hidden"></div>
 <details id="lineage" class="lineage hidden">
-  <summary>Lineage: what produced these results</summary>
-  <table><tbody id="lineage-body"></tbody></table>
+  <summary>
+    <span class="lineage-title">🧾 Decision receipt</span>
+    <span class="badge" id="lineage-badge"></span>
+    <span class="lineage-sub">Lineage: what produced these results</span>
+    <span class="lineage-toggle"></span>
+  </summary>
+  <div class="lineage-body" id="lineage-body"></div>
 </details>
 
 <!-- ══ TAB 1: FUNNEL OVERVIEW ═════════════════════════════════════════════════ -->
@@ -586,33 +607,48 @@ function policyTag() {
 }
 
 const REPO_URL = 'https://github.com/sameerkanagala/astronaut-selection-platform';
-function signatureText() {
-  const key = runSignature.key ? ` (${escapeHtml(runSignature.key)})` : '';
-  return {
-    valid: `Valid: unchanged since it was saved${key}`,
-    invalid: `<strong style="color:var(--red)">Invalid: this run does not match its signature${key}</strong>`,
-    unknown_key: `Can't check: signed with an unknown key${key}`,
-  }[runSignature.check] || 'Not signed';
-}
+// Badge text, badge colors, and the sentence shown inside the panel.
+const SIGNATURE = {
+  valid:       ['✓ Signature valid',   'green', 'Unchanged since it was saved.'],
+  invalid:     ['✕ Signature invalid', 'red',   'This run does not match its signature. It was changed after it was saved.'],
+  unknown_key: ['Signature unknown',   'amber', 'Signed with a key this site does not recognize, so it can\'t be checked.'],
+  unsigned:    ['Not signed',          'amber', 'This run has no signature, so changes can\'t be detected.'],
+};
 function renderLineage() {
   const box = document.getElementById('lineage');
   box.classList.toggle('hidden', !runLineage);
   if (!runLineage) return;
   if (location.hash === '#lineage') box.open = true;  // linked from the About page
+
   const l = runLineage, code = v => `<code>${escapeHtml(v)}</code>`;
   const build = /^[0-9a-f]{40}$/.test(l.build)
     ? `<a href="${REPO_URL}/commit/${l.build}" target="_blank" rel="noopener">${code(l.build.slice(0, 7))}</a>`
     : code(l.build);
-  const rows = [
-    ['Run', code(l.id)],
-    ['Build', build],
-    ['Policy', code(l.policy)],
-    ['Rubric', code(l.rubric)],
-    ...(runSignature ? [['Signature', signatureText()]] : []),
-    ['Applications', l.applications.map(a => `${escapeHtml(a.id)} ${code(a.version)}`).join('<br>')],
-  ];
+  const names = Object.fromEntries(decisions.map(d => [d.app_id, d.name]));
+  const part = (title, what, value) =>
+    `<div class="lineage-part"><b>${title}</b><span>${what}</span>${value}</div>`;
+
+  const badge = document.getElementById('lineage-badge');
+  badge.classList.toggle('hidden', !runSignature);
+  let signature = '';
+  if (runSignature) {
+    const [label, color, sentence] = SIGNATURE[runSignature.check] || SIGNATURE.unsigned;
+    badge.textContent = label;
+    badge.style.cssText = `background:var(--${color}-bg);color:var(--${color})`;
+    signature = `<p class="lineage-sig"><b>Signature:</b> ${sentence}`
+      + (runSignature.key ? ` ${code(runSignature.key)}` : '') + '</p>';
+  }
+
   document.getElementById('lineage-body').innerHTML =
-    rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('');
+    '<div class="lineage-parts">'
+    + part('Run', 'This exact combination', code(l.id))
+    + part('Build', 'Version of the software', build)
+    + part('Policy', 'Settings that were used', code(l.policy))
+    + part('Rubric', 'How scores are worked out', code(l.rubric))
+    + `</div><h4>Applications read (${l.applications.length})</h4><div class="lineage-apps">`
+    + l.applications.map(a =>
+        `<div><span>${escapeHtml(a.id)} ${escapeHtml(names[a.id] || '')}</span>${code(a.version)}</div>`).join('')
+    + '</div>' + signature;
 }
 
 function refreshAll() {
