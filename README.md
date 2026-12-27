@@ -1,6 +1,6 @@
 # Astronaut Candidate Selection Platform
 
-Built by Sameer Kanagala. Commits by Dan Harrison and margocoder are also mine.
+Built by Sameer Kanagala.
 
 Agentic AI candidate evaluation pipeline — Analysis → Scoring → Signal
 Evaluation → Policy-driven Routing → simulated Human Review — with a
