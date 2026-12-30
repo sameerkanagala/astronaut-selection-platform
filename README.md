@@ -2,6 +2,8 @@
 
 Built by Sameer Kanagala.
 
+[About](https://astronaut.leadng.app/about) · [Live interactive demo](https://astronaut.leadng.app)
+
 Agentic AI candidate evaluation pipeline — Analysis → Scoring → Signal
 Evaluation → Policy-driven Routing → simulated Human Review — with a
 **local PII redaction pass** running before any of it. Astronauts have
